@@ -79,6 +79,14 @@ bool make_device(VkPhysicalDevice physical, Device& d) {
     qi.queueFamilyIndex = family, qi.queueCount = 1, qi.pQueuePriorities = &priority;
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     di.queueCreateInfoCount = 1, di.pQueueCreateInfos = &qi;
+    // MoltenVK (macOS): a device that has VK_KHR_portability_subset must enable it, as nvn_vk.cpp does.
+    uint32_t next = 0;
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &next, nullptr);
+    std::vector<VkExtensionProperties> dexts(next);
+    vkEnumerateDeviceExtensionProperties(physical, nullptr, &next, dexts.data());
+    const char* subset = "VK_KHR_portability_subset";
+    for (const VkExtensionProperties& e : dexts)
+        if (std::strcmp(e.extensionName, subset) == 0) di.enabledExtensionCount = 1, di.ppEnabledExtensionNames = &subset;
     if (vkCreateDevice(physical, &di, nullptr, &d.device) != VK_SUCCESS) return false;
     vkGetDeviceQueue(d.device, family, 0, &d.queue);
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -260,6 +268,17 @@ int main() {
     app.pApplicationName = "astc_gpu_test", app.apiVersion = VK_API_VERSION_1_0;
     VkInstanceCreateInfo ii{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ii.pApplicationInfo = &app;
+    // MoltenVK is a portability driver: the loader lists it only to an instance that asks (as nvn_vk.cpp does).
+    uint32_t next = 0;
+    vkEnumerateInstanceExtensionProperties(nullptr, &next, nullptr);
+    std::vector<VkExtensionProperties> iexts(next);
+    vkEnumerateInstanceExtensionProperties(nullptr, &next, iexts.data());
+    const char* portability = "VK_KHR_portability_enumeration";
+    for (const VkExtensionProperties& e : iexts)
+        if (std::strcmp(e.extensionName, portability) == 0) {
+            ii.enabledExtensionCount = 1, ii.ppEnabledExtensionNames = &portability;
+            ii.flags |= 0x00000001;  // VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
+        }
     VkInstance instance = VK_NULL_HANDLE;
     uint32_t n = 0;
     if (vkCreateInstance(&ii, nullptr, &instance) != VK_SUCCESS ||

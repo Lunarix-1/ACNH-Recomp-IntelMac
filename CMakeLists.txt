@@ -333,7 +333,17 @@ if(NX_TESTS AND NOT ANDROID)
     # Android's driver import (Java without Android's classes), where there is a JDK.
     find_program(NX_JAVAC javac)
     find_program(NX_JAVA java)
+    # macOS has /usr/bin/javac and java with no JDK: stand-ins that only say to install Java. A JDK is one that runs.
+    set(_nx_jdk_runs OFF)
     if(NX_JAVAC AND NX_JAVA)
+        execute_process(COMMAND "${NX_JAVA}" -version RESULT_VARIABLE _nx_java_rc OUTPUT_QUIET ERROR_QUIET)
+        if(_nx_java_rc EQUAL 0)
+            set(_nx_jdk_runs ON)
+        else()
+            message(STATUS "java does not run (no JDK installed): the Java tests are left out")
+        endif()
+    endif()
+    if(_nx_jdk_runs)
         set(_driver_classes "${CMAKE_BINARY_DIR}/driver_file_classes")
         file(MAKE_DIRECTORY "${_driver_classes}")
         add_test(NAME driver_file_build COMMAND "${NX_JAVAC}" -encoding UTF-8 -nowarn -d "${_driver_classes}"
