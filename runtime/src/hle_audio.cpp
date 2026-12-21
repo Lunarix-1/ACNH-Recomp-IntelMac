@@ -270,7 +270,9 @@ void zero(CPU& c) { c.x[0] = 0; }
 void CreateAudioRendererManagerByHipc(CPU& c) {
     static uint64_t dfc = find_symbol("_ZN2nn5audio31CreateAudioRendererManagerByDfcEv");
     if (!dfc) fatal("CreateAudioRendererManagerByDfc not found");
-    log("audio: AudioRenderer manager in process (DFC) instead of audren:u");
+    // Once: ACNH asks for a manager per query (~1,900 in a 15-minute session), each the same one.
+    static std::once_flag logged;
+    std::call_once(logged, [] { log("audio: AudioRenderer manager in process (DFC) instead of audren:u"); });
     call(c, dfc);
 }
 
