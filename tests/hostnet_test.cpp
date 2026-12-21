@@ -552,7 +552,13 @@ static void reuse_test() {
                 CHECK((guest_option(next, option) != 0) == after);
                 const int second = guest_socket();  // shares the port only with a socket that had the option at Bind
                 guest_set(second, option, 1);
-                CHECK((guest_bind(second, port) == 0) == after);
+#ifdef __APPLE__
+                // BSD sockets: SO_REUSEADDR alone doesn't let two UDP sockets share a port, SO_REUSEPORT does.
+                const bool shares = after && option == 0x200;
+#else
+                const bool shares = after;
+#endif
+                CHECK((guest_bind(second, port) == 0) == shares);
                 guest(hostnet_Close, second);
                 guest(hostnet_Close, next);
             }
