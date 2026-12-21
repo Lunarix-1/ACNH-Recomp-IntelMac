@@ -89,8 +89,8 @@ Needs: $NEEDS
 Settings: in the launcher (Settings), or in the game with F1 (on a controller: Minus + Plus). The game must
 have update 3.0.3: with an earlier version, install update 3.0.3 in your emulator and extract the ExeFS and RomFS again.
 
-Problems, questions, saves: our Discord (https://discord.gg/VJW9Dtdu7a) or the issues of
-https://github.com/Nycolazs/ACNHRecomp. A report made in the game's settings (About > Report a problem) helps a lot.
+This is an unofficial Intel Mac port of Project Dodo (https://github.com/Nycolazs/ProjectDodo).
+Problems and questions: https://github.com/Lunarix-1/ACNH-Recomp-IntelMac/issues. A report made in the game's settings (About > Report a problem) helps a lot.
 
 Not affiliated with or endorsed by Nintendo. Animal Crossing is a trademark of Nintendo. Only play a copy you own.
 

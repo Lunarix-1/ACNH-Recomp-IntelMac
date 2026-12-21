@@ -1851,7 +1851,7 @@ void report_section() {
     }
     ImGui::SameLine();
 #if !defined(__ANDROID__)
-    if (button(tr("report.github"))) SDL_OpenURL("https://github.com/Nycolazs/ACNHRecomp/issues/new");
+    if (button(tr("report.github"))) SDL_OpenURL("https://github.com/Lunarix-1/ACNH-Recomp-IntelMac/issues/new");
 #endif
 }
 

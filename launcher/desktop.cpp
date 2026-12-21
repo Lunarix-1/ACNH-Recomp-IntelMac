@@ -348,7 +348,7 @@ void update_check_start() {
         std::string json;
         if (!dir.empty() && curl_ok({"--connect-timeout", "10", "--max-time", "20", "-H",
                     "Accept: application/vnd.github+json", "-A", "ACNHRecomp-launcher", "-o", s8(out),
-                    "https://api.github.com/repos/Nycolazs/ACNHRecomp/releases/latest"}))
+                    "https://api.github.com/repos/Lunarix-1/ACNH-Recomp-IntelMac/releases/latest"}))
             json = read_all(out);
         if (!dir.empty()) fs::remove_all(dir, ec);
         std::string tag = json_string(json, "tag_name"), url = json_string(json, "html_url");
@@ -360,7 +360,7 @@ void update_check_start() {
         g_update.done = true;
         g_update.available = newer;
         g_update.version = tag;
-        g_update.url = is_project_url(url) ? url : "https://github.com/Nycolazs/ACNHRecomp/releases/latest";
+        g_update.url = is_project_url(url) ? url : "https://github.com/Lunarix-1/ACNH-Recomp-IntelMac/releases/latest";
         // The package for this computer, with GitHub's digest of it ("sha256:<hex>"): without both, no update in place.
         // build.yml names it after the version as typed (v1.1.0's is ACNHRecomp-1.1.0-windows-x64.zip): the tag
         // with and without its "v".
