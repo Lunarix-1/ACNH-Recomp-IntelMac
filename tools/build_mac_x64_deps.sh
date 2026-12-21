@@ -10,7 +10,7 @@ set -euo pipefail
 PREFIX=${1:?usage: tools/build_mac_x64_deps.sh <prefix>}
 mkdir -p "$PREFIX"
 PREFIX=$(cd "$PREFIX" && pwd)
-export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-14.0}
+export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 JOBS=$(sysctl -n hw.ncpu)

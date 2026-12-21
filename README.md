@@ -27,7 +27,8 @@ original project: they did not make this port and don't support it.
 ## What you need
 
 - An Intel Mac with AVX2 (a 2019 model has it)
-- macOS 14 (Sonoma) or newer
+- macOS 15 (Sequoia) or newer: the compiler bundled to build the game on your Mac needs it. A 2019 MacBook Air stops at
+  macOS 14, so it can't run this yet
 - Your own copy of the game with **update 3.0.3**, its ExeFS and RomFS extracted
 - Disk space: the game's files are about 10.5 GB, and preparing them needs more
 

@@ -28,7 +28,7 @@ case $OS in
            KEEP='"Install in Applications" on the launcher'"'"'s home page copies ACNHRecomp.app into Applications and
    puts it on the desktop: from then on open it from Launchpad, Spotlight or the Dock.'
            if [ "$(uname -m)" = x86_64 ]; then
-             NEEDS='an Intel Mac with AVX2 (2015 or newer) and macOS 14 or newer.'
+             NEEDS='an Intel Mac with AVX2 and macOS 15 or newer.'
            else
              NEEDS='a Mac with Apple Silicon (M1 or newer) and macOS 15 or newer.'
            fi
