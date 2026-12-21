@@ -1,0 +1,60 @@
+# The Intel Mac package: tools/package_release_mac.sh on an x86-64 runner, with the libraries built from source
+# (tools/build_mac_x64_deps.sh). Actions > Intel Mac > Run workflow, then download the artifact of the run.
+# GitHub retires its Intel runners in 2027.
+name: Intel Mac
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [intel-mac]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NX_REQUIRE_RUST: "1"
+  CARGO_TERM_COLOR: never
+  MACOSX_DEPLOYMENT_TARGET: "14.0"
+
+jobs:
+  macos-x64:
+    name: macOS x64
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tools
+        run: |
+          for t in cmake ninja nasm pkg-config; do
+            command -v $t >/dev/null || brew install $([ $t = pkg-config ] && echo pkgconf || echo $t)
+          done
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-apple-darwin --no-self-update
+          rustup default stable
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Libraries
+        run: tools/build_mac_x64_deps.sh "$RUNNER_TEMP/deps"
+      - name: Package
+        run: |
+          export NX_RELEASE_VERSION="v0.13.0-intel"
+          NX_DEPS_PREFIX="$RUNNER_TEMP/deps" tools/package_release_mac.sh "$NX_RELEASE_VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: private/release/ACNHRecomp-*-macOS-x64.zip
+          archive: false
+          if-no-files-found: error
+      # After the upload, so that a failing test leaves the package to try: the unit tests, among them a made-up game
+      # folder prepared with zig for this Mac and loaded (prepare_e2e_zig). None of them needs game files.
+      - name: Tests
+        run: |
+          export PKG_CONFIG_LIBDIR="$RUNNER_TEMP/deps/lib/pkgconfig"
+          cmake -S . -B private/tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DNX_TESTS=ON -DNX_GAME_FROM_FOLDER=OFF \
+                -DNX_GEN_DIR="$PWD/private/tests/no-gen" -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/deps" \
+                -DNX_PREPARE_ZIG_DIR="$PWD/private/release/zig-x86_64-macos"
+          cmake --build private/tests
+          ctest --test-dir private/tests --output-on-failure -j4

@@ -6,7 +6,9 @@
 # (prepare/README.md) with the tools in Contents/Resources/tools: zig (tools/fetch_zig.py) and the shader tool
 # (tools/build_shader_tool.py); acnh_prepare, its command line, is beside the launcher. The player plays that folder
 # (game/macos-arm64/).
-# usage: tools/package_release_mac.sh <version>      -> private/release/ACNHRecomp-<version>-macOS-arm64.zip
+# usage: tools/package_release_mac.sh <version>      -> private/release/ACNHRecomp-<version>-macOS-<arm64|x64>.zip
+# The package is for the Mac it is built on. NX_DEPS_PREFIX: take the libraries from this prefix instead of
+# Homebrew's (tools/build_mac_x64_deps.sh builds one).
 # needs: cmake, ninja, brew install sdl3 molten-vk vulkan-loader vulkan-headers libvpx libvorbis; python3, the .NET 10
 #        SDK (the shader tool, NativeAOT) and the network (zig from ziglang.org)
 cd "$(dirname "$0")/.." || exit 1
@@ -16,9 +18,19 @@ export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-15.0}
 VER=${1:?usage: tools/package_release_mac.sh <version>}
 [ "$(uname)" = Darwin ] || { echo "macOS only"; exit 1; }
 git diff --quiet HEAD -- || { echo "uncommitted changes: commit first (the package is made from HEAD)"; exit 1; }
-BREW=$(brew --prefix)
+case $(uname -m) in
+  x86_64) ARCH=x64   ZIG_HOST=x86_64-macos  RID=osx-x64 ;;
+  arm64)  ARCH=arm64 ZIG_HOST=aarch64-macos RID=osx-arm64 ;;
+  *) echo "unsupported Mac architecture: $(uname -m)"; exit 1 ;;
+esac
+BREW=${NX_DEPS_PREFIX:-$(brew --prefix)}
 BUILD=private/release/build-mac
-OUT=private/release/ACNHRecomp-$VER-macOS-arm64
+OUT=private/release/ACNHRecomp-$VER-macOS-$ARCH
+EXTRA=()
+if [ -n "${NX_DEPS_PREFIX:-}" ]; then
+  export PKG_CONFIG_LIBDIR=$NX_DEPS_PREFIX/lib/pkgconfig
+  EXTRA=(-DNX_VULKAN_INCLUDE="$NX_DEPS_PREFIX/include")
+fi
 rm -rf "${OUT:?}" "$OUT.zip"
 mkdir -p "$OUT"
 
@@ -30,7 +42,7 @@ IMGUI=private/third_party/imgui
 echo "== launcher and player"
 [ -f "$BUILD/CMakeCache.txt" ] ||
   cmake -S . -B "$BUILD" -G Ninja -DNX_GAME=acnh -DNX_GEN_DIR="$PWD/$BUILD/no-gen" -DCMAKE_BUILD_TYPE=Release \
-        -DNX_GAME_FROM_FOLDER=ON -DCMAKE_PREFIX_PATH="$BREW" >/dev/null
+        -DNX_GAME_FROM_FOLDER=ON -DCMAKE_PREFIX_PATH="$BREW" ${EXTRA[@]+"${EXTRA[@]}"} >/dev/null
 cmake --build "$BUILD" --target acnhrecomp_launcher acnh acnh_prepare
 
 R=$OUT/ACNHRecomp
@@ -70,6 +82,15 @@ PLIST
 # @executable_path; then the Vulkan loader and MoltenVK, which are loaded at run time (platform_mac.cpp).
 notice() {  # <library>: the licence files of the Homebrew keg it is in (<...>/Cellar/<name>/<version>)
     local real rest name keg
+    if [ -n "${NX_DEPS_PREFIX:-}" ]; then  # built from source: one licence folder for each library
+        case $(basename "$1") in
+            libSDL3*) name=sdl3 ;; libvulkan*) name=vulkan-loader ;; libMoltenVK*) name=molten-vk ;;
+            libvorbis*) name=libvorbis ;; libogg*) name=libogg ;;
+            *) echo "no licence known for $1"; exit 1 ;;
+        esac
+        tools/copy_notice.sh "$R" "$name" required "$NX_DEPS_PREFIX/licenses/$name"/*
+        return
+    fi
     real=$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1")
     case $real in */Cellar/*/*/*) ;; *) tools/copy_notice.sh "$R" "$(basename "$1" .dylib)" optional; return ;; esac
     rest=${real#*/Cellar/}
@@ -92,10 +113,17 @@ bundle() {  # <binary>: its Homebrew dependencies, recursively
         install_name_tool -change "$dep" "@executable_path/$base" "$1"
     done
 }
-cp -L "$BREW/opt/vulkan-loader/lib/libvulkan.1.dylib" "$M/libvulkan.1.dylib"
-cp -L "$BREW/opt/molten-vk/lib/libMoltenVK.dylib" "$M/libMoltenVK.dylib"
-notice "$BREW/opt/vulkan-loader/lib/libvulkan.1.dylib"
-notice "$BREW/opt/molten-vk/lib/libMoltenVK.dylib"
+if [ -n "${NX_DEPS_PREFIX:-}" ]; then
+  LOADER=$BREW/lib/libvulkan.1.dylib MOLTEN=$BREW/lib/libMoltenVK.dylib
+  # libvpx is linked statically there: no dylib for bundle() to find, its licence goes in here
+  tools/copy_notice.sh "$R" libvpx required "$BREW/licenses/libvpx"/*
+else
+  LOADER=$BREW/opt/vulkan-loader/lib/libvulkan.1.dylib MOLTEN=$BREW/opt/molten-vk/lib/libMoltenVK.dylib
+fi
+cp -L "$LOADER" "$M/libvulkan.1.dylib"
+cp -L "$MOLTEN" "$M/libMoltenVK.dylib"
+notice "$LOADER"
+notice "$MOLTEN"
 if [ -d "$BUILD/rust" ]; then tools/rust_notices.sh "$R" || exit 1; fi  # the Rust in the player (README "Rust")
 chmod u+w "$M"/*.dylib
 install_name_tool -id "@executable_path/libvulkan.1.dylib" "$M/libvulkan.1.dylib"
@@ -122,11 +150,11 @@ tools/bundle_mods.sh "$APP/Contents/Resources"
 # runs). zig is kept between runs in private/release/zig-aarch64-macos. Signed with the rest: Apple Silicon runs no
 # unsigned code.
 TOOLS=$APP/Contents/Resources/tools
-ZIG=private/release/zig-aarch64-macos
-[ -f "$ZIG/sizes.txt" ] || python3 tools/fetch_zig.py aarch64-macos "$ZIG"
+ZIG=private/release/zig-$ZIG_HOST
+[ -f "$ZIG/sizes.txt" ] || python3 tools/fetch_zig.py "$ZIG_HOST" "$ZIG"
 mkdir -p "$TOOLS"
 cp -a "$ZIG" "$TOOLS/zig"
-python3 tools/build_shader_tool.py osx-arm64 "$TOOLS/shaders"
+python3 tools/build_shader_tool.py "$RID" "$TOOLS/shaders"
 [ -x "$TOOLS/zig/zig" ] && [ -x "$TOOLS/shaders/spirv_harness" ] || { echo "the preparation's tools are missing"; exit 1; }
 for f in "$M"/*.dylib "$M/acnh" "$M/acnh_prepare" "$TOOLS/zig/zig" "$TOOLS/shaders/spirv_harness"; do
     codesign --force -s - "$f" 2>/dev/null

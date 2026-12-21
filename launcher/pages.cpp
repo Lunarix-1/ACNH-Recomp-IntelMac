@@ -2143,6 +2143,7 @@ const char* platform_label(const std::string& p) {
     if (p == "windows-x64") return tr("launcher.prep.platform.windows");
     if (p == "linux-x64") return tr("launcher.prep.platform.linux");
     if (p == "macos-arm64") return tr("launcher.prep.platform.macos");
+    if (p == "macos-x64") return tr("launcher.prep.platform.macos_x64");
     if (p == "android-arm64") return tr("launcher.prep.platform.android");
     return p.c_str();
 }

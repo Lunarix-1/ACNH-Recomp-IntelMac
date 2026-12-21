@@ -301,6 +301,8 @@ fs::path make_work_dir();  // below: a new folder of this user's for downloads
 std::string package_name(const std::string& tag) {
 #if defined(_WIN32)
     return "ACNHRecomp-" + tag + "-windows-x64.zip";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return "ACNHRecomp-" + tag + "-macOS-x64.zip";
 #elif defined(__APPLE__)
     return "ACNHRecomp-" + tag + "-macOS-arm64.zip";
 #else

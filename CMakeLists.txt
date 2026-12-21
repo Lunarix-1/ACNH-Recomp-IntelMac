@@ -42,6 +42,19 @@ if(ANDROID)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Intel Macs: the player and the game's code at x86-64-v3 (every Mac with a 2015 or newer Intel processor), and no
+# FMA contraction, as on the other x86-64 hosts: a guest fmul + fadd rounds twice, as on the Switch.
+set(NX_MAC_X86_FLAGS)
+if(APPLE)
+    set(_mac_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    if(CMAKE_OSX_ARCHITECTURES)
+        set(_mac_arch "${CMAKE_OSX_ARCHITECTURES}")
+    endif()
+    if(_mac_arch STREQUAL "x86_64")
+        set(NX_MAC_X86_FLAGS -march=x86-64-v3 -ffp-contract=off)
+    endif()
+endif()
+
 # Build speed, same output: ccache when installed (a rebuild in a new build folder, or after an update that leaves
 # most generated files unchanged, reuses the objects; the precompiled headers need its sloppiness settings), and
 # lld on Linux when installed (the system's ld.bfd takes minutes and GBs of RAM on the game's objects).
@@ -517,7 +530,7 @@ foreach(mod ${NX_MODULES})
         set_source_files_properties("${NX_GEN_DIR}/${mod}/table.cpp" TARGET_DIRECTORY game_${mod}
                                     PROPERTIES COMPILE_OPTIONS -fvisibility=default)
     elseif(APPLE)
-        target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
+        target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden ${NX_MAC_X86_FLAGS})
         if(NX_GAME_FROM_FOLDER)  # the module's table is what the player looks up in lib<game>_game.dylib
             set_source_files_properties("${NX_GEN_DIR}/${mod}/table.cpp" TARGET_DIRECTORY game_${mod}
                                         PROPERTIES COMPILE_OPTIONS -fvisibility=default)
@@ -765,7 +778,7 @@ elseif(APPLE)
     else()
         target_link_libraries(${NX_GAME} PRIVATE ${NX_GAME_LIBS})
     endif()
-    target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden)
+    target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden ${NX_MAC_X86_FLAGS})
     # The executable loads near 0x1_0000_0000, below the guest ranges (0x40_0000_0000 and up). The game runs on its
     # own thread with a 64 MiB stack (platform_mac.cpp), so the main thread's stack size does not matter.
 elseif(UNIX)

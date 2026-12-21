@@ -684,6 +684,11 @@ const std::vector<Target>& targets() {
          {"-mcpu=x86_64_v3", "-ffp-contract=off"},
          {"-shared"},
          {}},
+        // Intel Macs: the CPU level and float rules of the other x86-64 targets, Mach-O linking as macos-arm64
+        {"macos-x64", "x86_64-macos.11.0", "libacnh_game.dylib",
+         {"-mcpu=x86_64_v3", "-fPIC", "-fvisibility=hidden", "-ffp-contract=off"},
+         {"-shared", "-nostdlib++", "-Wl,-undefined,dynamic_lookup"},
+         {}},
         {"macos-arm64", "aarch64-macos.11.0", "libacnh_game.dylib",
          // zig adds RCPC back for apple_m1-rcpc (its v8.3a+ base implies it); clang's own feature list does not
          {"-mcpu=apple_m1", "-Xclang", "-target-feature", "-Xclang", "-rcpc", "-fPIC", "-fvisibility=hidden"},
@@ -704,6 +709,8 @@ std::string host_target() {
     return "android-arm64";
 #elif defined(__APPLE__) && defined(__aarch64__)
     return "macos-arm64";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return "macos-x64";
 #elif defined(__linux__) && defined(__x86_64__)
     return "linux-x64";
 #elif defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))

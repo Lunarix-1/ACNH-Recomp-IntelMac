@@ -1,4 +1,4 @@
-// macOS host (Apple silicon): memory (mmap at fixed addresses), pthreads, an SDL3 window with a Metal layer for
+// macOS host (Apple silicon and Intel): memory (mmap at fixed addresses), pthreads, an SDL3 window with a Metal layer for
 // MoltenVK (VK_EXT_metal_surface), SDL3 gamepad + keyboard, SDL3 audio, a signal crash handler and main.
 //
 // Cocoa owns the main thread: main() starts the game (nx::boot) on its own thread and then runs the SDL event loop.
@@ -923,7 +923,11 @@ void crash_handler(int sig, siginfo_t* info, void* uc) {
     if ((sig == SIGSEGV || sig == SIGBUS) && nx::plat::write_watch_fault(info->si_addr)) return;  // write_watch.cpp
     const auto* m = static_cast<ucontext_t*>(uc)->uc_mcontext;
     Dl_info d{};
+#if defined(__x86_64__)
+    uint64_t pc = m->__ss.__rip;
+#else
     uint64_t pc = m->__ss.__pc;
+#endif
     dladdr(reinterpret_cast<void*>(pc), &d);
     nx::log("CRASH: signal %d at %s+%llx, data address %llx", sig, d.dli_fname ? d.dli_fname : "?",
             (unsigned long long)(pc - uint64_t(d.dli_fbase)), (unsigned long long)uint64_t(info->si_addr));

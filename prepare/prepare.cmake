@@ -139,6 +139,8 @@ if(NX_TESTS AND NOT ANDROID)
         set(NX_ZIG_HOST x86_64-windows)
     elseif(CMAKE_HOST_APPLE AND nx_cpu MATCHES "^(arm64|aarch64)$")
         set(NX_ZIG_HOST aarch64-macos)
+    elseif(CMAKE_HOST_APPLE AND nx_cpu MATCHES "^x86_64$")
+        set(NX_ZIG_HOST x86_64-macos)
     endif()
 
     add_executable(fake_shader_tool "${NX_PREPARE_DIR}/fake_shader_tool.cpp")

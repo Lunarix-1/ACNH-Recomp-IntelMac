@@ -63,7 +63,10 @@ uint64_t interval_us() {
 void on_sigprof(int, siginfo_t*, void* ctx) {
     if (t_slot < 0) return;
     auto* uc = static_cast<ucontext_t*>(ctx);
-#if defined(__APPLE__)
+#if defined(__APPLE__) && defined(__x86_64__)
+    const uint64_t pc = uint64_t(uc->uc_mcontext->__ss.__rip);
+    uint64_t fp = uint64_t(uc->uc_mcontext->__ss.__rbp), lr = 0;
+#elif defined(__APPLE__)
     const uint64_t pc = uint64_t(uc->uc_mcontext->__ss.__pc);
     uint64_t fp = uint64_t(uc->uc_mcontext->__ss.__fp), lr = uint64_t(uc->uc_mcontext->__ss.__lr);
 #elif defined(__aarch64__)

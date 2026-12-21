@@ -508,6 +508,8 @@ std::string player_beside() {
 fs::path game_library(const fs::path& f) {
 #if defined(_WIN32)
     return f / "game" / "windows-x64" / "acnh_game.dll";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return f / "game" / "macos-x64" / "libacnh_game.dylib";
 #elif defined(__APPLE__)
     return f / "game" / "macos-arm64" / "libacnh_game.dylib";
 #else

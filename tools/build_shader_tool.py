@@ -9,7 +9,7 @@ Taken from ACNHRecomp-Importer v1.0.7 (tools/build_shader_tool.py, MIT, same aut
 harness instead of a separate one.
 
 usage: build_shader_tool.py <rid> <dest folder> [ACNHRecomp checkout (default: this one)]
-  rid: linux-x64, win-x64, osx-arm64, linux-bionic-arm64 (Android: the NDK's clang on PATH, ANDROID_NDK_ROOT set)
+  rid: linux-x64, win-x64, osx-x64, osx-arm64, linux-bionic-arm64 (Android: the NDK's clang on PATH, ANDROID_NDK_ROOT set)
 Needs the .NET 10 SDK. The translator's sources (Ryubing, at the commit tools/setup_acnh.py pins) are downloaded into
 the checkout's private/third_party/ryubing when missing, checked against their SHA-256 (RYUBING_SHA256).
 """

@@ -223,7 +223,8 @@ With a package from the [releases](#downloads), you don't need a compiler, nor w
 |---|---|
 | Windows 10 or 11, x64 | A CPU with SSE4.2 (faster with AVX2); a GPU whose driver has Vulkan 1.3 |
 | Linux, x86-64 | The same, and glibc 2.35 or newer (Ubuntu 22.04, Fedora 36, Debian 12 and newer) |
-| macOS 15 or newer | Apple Silicon (M1 or newer). Intel Macs aren't supported |
+| macOS 15 or newer | Apple Silicon (M1 or newer) |
+| macOS 14 or newer (experimental) | Intel with AVX2: build the package with the **Intel Mac** workflow (`.github/workflows/build-intel-mac.yml`) |
 | Android 10 or newer | Snapdragon with an Adreno 6xx or newer GPU and an ARMv8.2 processor ([docs/ANDROID.md](docs/ANDROID.md)). Some Mali phones work, but they have known problems ([#94](https://github.com/Nycolazs/ProjectDodo/issues/94)) |
 
 **Space:** the game's files are about 10.5 GB, and preparing needs more. On a computer, the launcher checks the free

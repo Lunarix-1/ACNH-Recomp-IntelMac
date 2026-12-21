@@ -140,7 +140,7 @@ void raster_dynamic(VkCommandBuffer cb, bool slack, PolygonOffset offset) {
     // same for depths in 0.5..1, smaller below. NX_DEPTH_BIAS_UNITS=<scale> and NX_DEPTH_BIAS_FACTOR=<scale> scale
     // units and slope factor; only Apple has a default above 1 (shadow acne and z-fighting on Apple Silicon): elsewhere
     // it erased contact shadows, and the game's shadow maps are D16 and its depth D32F, the same on both sides.
-#if defined(__APPLE__)
+#if defined(__APPLE__) && defined(__aarch64__)
     constexpr float kUnitsScale = 2.5f, kFactorScale = 2.0f;
 #else
     constexpr float kUnitsScale = 1.0f, kFactorScale = 1.0f;

@@ -54,6 +54,8 @@ std::string library_path(const std::string& folder) {
     std::string id = nx::game::kInfo.id;
 #if defined(_WIN32)
     return folder + "/game/windows-x64/" + id + "_game.dll";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    return folder + "/game/macos-x64/lib" + id + "_game.dylib";
 #elif defined(__APPLE__)
     return folder + "/game/macos-arm64/lib" + id + "_game.dylib";
 #else
