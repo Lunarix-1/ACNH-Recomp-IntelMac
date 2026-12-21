@@ -767,6 +767,9 @@ int main() {
     sendto(peer, "late", 4, 0, reinterpret_cast<const sockaddr*>(&here), sizeof here);  // unread when it closes
     CHECK(guest(hostnet_Close, nat) == 0);
     sendto(peer, "later", 5, 0, reinterpret_cast<const sockaddr*>(&here), sizeof here);  // no socket there
+    // Both queued before the Bind: on a busy machine (GitHub's macOS runners) loopback can hand "later" to the kept
+    // socket only after the Bind emptied it, and the session then reads it.
+    std::this_thread::sleep_for(Ms(100));
 
     const int session = guest_socket();
     const int fresh_buf = guest_option(session, kRcvBuf);
