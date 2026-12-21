@@ -316,6 +316,9 @@ int main(int argc_, char** argv_) {
         if (line_open) std::fputs("\n", stdout), line_open = false;
     };
     prep::Status st;
+    // A first line at once: a small preparation can end before the first look at its status (250 ms), and the
+    // program reading these lines then saw only "progress 1 Ready".
+    if (progress) std::puts("progress 0.00 Starting"), std::fflush(stdout);
     for (bool cancel_sent = false;;) {
         if (g_interrupted && !cancel_sent) {
             prep::cancel();
