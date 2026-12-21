@@ -26,14 +26,16 @@ checkout() {  # <github repo> <tag> <commit> <folder>
     [ "$(git -C "$WORK/$4" rev-parse HEAD)" = "$3" ] || { echo "$1 $2: not the expected commit"; exit 1; }
 }
 cm() {  # <source> <options...>: a release build installed into the prefix, with absolute install names
-    local src=$1
+    local src=$1 bld
     shift
-    cmake -S "$src" -B "$src-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+    # Not "<src>-build": SDL's source_group check takes a folder whose name only starts with the source's for inside it.
+    bld=$WORK/build/${src##*/}
+    cmake -S "$src" -B "$bld" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
           -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_PREFIX_PATH="$PREFIX" -DCMAKE_INSTALL_NAME_DIR="$PREFIX/lib" \
           -DCMAKE_BUILD_WITH_INSTALL_NAME_DIR=ON -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
           -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "$@"
-    cmake --build "$src-build"
-    cmake --install "$src-build"
+    cmake --build "$bld"
+    cmake --install "$bld"
 }
 licence() {  # <name> <files...>
     local name=$1
