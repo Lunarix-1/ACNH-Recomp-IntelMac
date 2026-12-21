@@ -134,20 +134,38 @@ static void watchdog(void*) {
 // NX_THREAD_DUMP_AT=<seconds>: once, every guest thread's call chain (frame-pointer walk), to see what a stuck game
 // waits for.
 // A guest thread's callers past its lr, by the frame-pointer chain: " < main+... < main+...".
-static std::string callers(uint64_t fp, int depth) {
-    std::string chain;
+// caller_lrs reads them while the thread runs (the stall sampler keeps the addresses and names them only for a stall
+// it reports: describe() scans a module's every symbol); chain_text names them.
+static std::vector<uint64_t> caller_lrs(uint64_t fp, int depth) {
+    std::vector<uint64_t> lrs;
     // The thread runs on while it is sampled, so its x29 may be stale or a scratch value: read only a record wholly
     // inside readable memory.
     for (int k = 0; k < depth && fp && (fp & 7) == 0 && fp >= kModuleBase && vm_readable(fp, sizeof(FrameRecord)); k++) {
         uint64_t lr = as<FrameRecord>(fp)->lr;
         if (!lr) break;
-        chain += " < " + describe(lr);
+        lrs.push_back(lr);
         uint64_t next = uint64_t(as<FrameRecord>(fp)->previous);
         if (next <= fp) break;
         fp = next;
     }
+    return lrs;
+}
+// describe() kept per address: a stall's report names ~60 threads' places and callers, and the next stall the same
+// ones again (a loading screen on an Intel Mac reported dozens; the lookups took a quarter of a core).
+static std::string describe_kept(uint64_t addr) {
+    static std::mutex lock;
+    static std::map<uint64_t, std::string> kept;
+    std::lock_guard lk(lock);
+    auto it = kept.find(addr);
+    if (it == kept.end()) it = kept.emplace(addr, describe(addr)).first;
+    return it->second;
+}
+static std::string chain_text(const std::vector<uint64_t>& lrs) {
+    std::string chain;
+    for (uint64_t lr : lrs) chain += " < " + describe_kept(lr);
     return chain;
 }
+static std::string callers(uint64_t fp, int depth) { return chain_text(caller_lrs(fp, depth)); }
 
 static void dump_threads() {
     std::lock_guard al(g_all_lock);
@@ -168,7 +186,7 @@ static void stall_sampler(void*) {
     std::map<std::pair<uint64_t, uint64_t>, uint32_t> hits;  // (thread id, guest lr) -> samples
     // The callers of a place in the game's own code, as first sampled: an lr alone names only the call the thread
     // is under, not which object the game was busy with (a tree's first touch, main+11518c8).
-    std::map<std::pair<uint64_t, uint64_t>, std::string> chains;
+    std::map<std::pair<uint64_t, uint64_t>, std::vector<uint64_t>> chains;
     for (;;) {
         // Not plat::sleep_ns: on Windows its last 0.5 ms spins, 10% of a core at this rate for a coarse sample.
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -186,8 +204,8 @@ static void stall_sampler(void*) {
                     if (n > top[k.first].second) top[k.first] = {k.second, n};
                 }
                 for (auto& [id, t] : top)
-                    log("  thread %llx: %s (%u of %u samples)%s", (unsigned long long)id, describe(t.first).c_str(),
-                        t.second, total[id], chains[{id, t.first}].c_str());
+                    log("  thread %llx: %s (%u of %u samples)%s", (unsigned long long)id, describe_kept(t.first).c_str(),
+                        t.second, total[id], chain_text(chains[{id, t.first}]).c_str());
             }
             hits.clear();
             chains.clear();
@@ -200,7 +218,10 @@ static void stall_sampler(void*) {
         for (auto& w : g_all)
             if (auto t = w.lock(); t && t->started && !t->exited) {
                 const std::pair<uint64_t, uint64_t> k{t->id, t->ctx.x[30]};
-                if (!hits[k]++ && describe(k.second).starts_with("main+")) chains[k] = callers(t->ctx.x[29], 8);
+                // In main: the module alone (describe() scans every symbol of it, and was most of this thread's CPU
+                // while a slow GPU, an Intel Mac's at ~50 ms a frame, kept it sampling).
+                const LoadedModule* m = module_at(k.second);
+                if (!hits[k]++ && m && std::strcmp(m->info->name, "main") == 0) chains[k] = caller_lrs(t->ctx.x[29], 8);
             }
     }
 }

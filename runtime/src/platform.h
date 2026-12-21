@@ -151,6 +151,12 @@ float dynamic_render_scale();
 inline constexpr const char* kDefaultResolution = "auto";
 inline constexpr const char* kDefaultUpscaler = "fsr";
 inline constexpr const char* kDefaultAspect = "auto";  // the whole phone screen (20:9 ...), no side bars
+#elif defined(__APPLE__) && defined(__x86_64__)
+// Intel Macs: the rows follow the GPU too (default_render_scale), upscaled linearly: FSR 1 into a Retina window
+// cost an Iris Plus 645 ~23 ms a frame, more than it saved.
+inline constexpr const char* kDefaultResolution = "auto";
+inline constexpr const char* kDefaultUpscaler = "linear";
+inline constexpr const char* kDefaultAspect = "16:9";
 #else
 inline constexpr const char* kDefaultResolution = "native";
 inline constexpr const char* kDefaultUpscaler = "linear";

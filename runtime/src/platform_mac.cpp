@@ -319,7 +319,29 @@ void window_size(uint32_t& w, uint32_t& h) {
 }
 
 void screen_size(uint32_t& w, uint32_t& h) { window_size(w, h); }
-float default_render_scale() { return 1.0f; }
+// video.resolution "auto" (the default on Intel Macs): Intel's integrated GPUs draw 720 rows, others 1080. Asked of
+// Metal by name, before the renderer opens the GPU (the screen's scale is taken first). On an Iris Plus 645 the
+// intro's 3D pass took 23 ms at 1080 rows (the GPU 36 ms a frame, ~19 fps), 9 ms at 720 (15 ms, 30 fps).
+float default_render_scale() {
+    static const float scale = [] {
+        std::string name;
+        if (void* metal = dlopen("/System/Library/Frameworks/Metal.framework/Metal", RTLD_LAZY)) {
+            using Create = void* (*)();
+            using Msg = void* (*)(void*, void*);
+            auto create = reinterpret_cast<Create>(dlsym(metal, "MTLCreateSystemDefaultDevice"));
+            auto sel = reinterpret_cast<void* (*)(const char*)>(dlsym(RTLD_DEFAULT, "sel_registerName"));
+            auto send = reinterpret_cast<Msg>(dlsym(RTLD_DEFAULT, "objc_msgSend"));
+            if (void* dev = create && sel && send ? create() : nullptr)
+                if (void* s = send(dev, sel("name")))
+                    if (auto* c = reinterpret_cast<const char*>(send(s, sel("UTF8String")))) name = c;
+        }
+        const bool intel = name.find("Intel") != std::string::npos;
+        nx::log("platform: GPU %s: \"auto\" resolution draws %s rows", name.empty() ? "unknown" : name.c_str(),
+            intel ? "720" : "1080");
+        return intel ? 720.0f / 1080.0f : 1.0f;
+    }();
+    return scale;
+}
 
 // ---- input: first SDL gamepad + keyboard (sampled on the main thread) -----------------------------------------
 

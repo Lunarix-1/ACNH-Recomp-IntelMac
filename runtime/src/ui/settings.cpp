@@ -1203,7 +1203,7 @@ void page_video() {
     section("video.section.picture");
     // The screen's own first: the picture drawn at the window's rows and in its shape.
     Choices resolutions = {{"window", tr("video.resolution.window")}, {"native", console("video.resolution.native")}};
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || (defined(__APPLE__) && defined(__x86_64__))
     resolutions.insert(resolutions.begin(), {"auto", tr("video.resolution.auto")});
 #endif
     // Below 540 for weak phones and integrated GPUs (#82): blurrier, but the 3D scene's cost falls with the rows.
