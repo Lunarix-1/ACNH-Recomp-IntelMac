@@ -581,7 +581,10 @@ bool enabled() {
         // the replay thread (nvn_vk.cpp, the presenter) the replay waited for the recording thread at every submit
         // instead: off, the island went from 28.6 fps with frames 36-50 ms apart to a flat 30.0.
         const char* e = std::getenv("NX_VK_DEFER");
-#if defined(_WIN32)
+        // Intel Macs: on. MoltenVK encodes Metal inside vkQueueSubmit and the vkCmd* calls, which on a 4-core i5 took
+        // the replay thread to 45-65 ms a frame on the island (12-14 fps); on the recording thread, 23-34 ms (19-27
+        // fps), the stall reports 271 -> 36 in the same walk. NX_VK_DEFER=0: off.
+#if defined(_WIN32) || (defined(__APPLE__) && defined(__x86_64__))
         return !(e && e[0] == '0');
 #else
         return e && e[0] == '1';
