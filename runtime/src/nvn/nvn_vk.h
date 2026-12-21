@@ -62,10 +62,30 @@ struct GpuImage {
     // (pipeline_skip_allowed may skip a draw into it while its pipeline compiles; one drawn once, a LUT, may not).
     uint64_t drawn_frame = 0, drawn_before = 0;
     uint64_t full_frame = 0;  // a widened target: the frame a draw last covered all of it (nvn_draw.cpp, layer_sides)
+    // A 3D render target where the GPU has no 2D views of 3D images (imageView2DOn3DImage: Intel and AMD Macs): its
+    // slices are rendered into this 2D array, a layer per slice, and each is copied into the 3D image at the end of the
+    // pass that drew it (slices_copy). Without it MoltenVK made the slice views with no texture: ACNH's 8x8x8 colour
+    // LUT stayed zero and the whole 3D scene was black, only the UI showing.
+    VkImage slices = VK_NULL_HANDLE;
+    VkDeviceMemory slices_memory = VK_NULL_HANDLE;
 };
 
 VkDevice vk_device();
 bool vk_depth_clip_control();
+// A vertex binding's stride as the GPU takes it: a multiple of the portability subset's alignment (4 on Intel and AMD
+// Macs, else 1). A stream whose stride is not one is copied with each vertex padded to this (draw_inputs).
+uint32_t vk_vertex_stride_align();
+bool vk_view_2d_on_3d();  // the portability subset's imageView2DOn3DImage (true without the subset)
+// nvn_image.cpp: a 3D target's 2D-array stand-in (GpuImage::slices). needed: on this GPU; make: created and filled
+// from the 3D image (false when it could not be); copy: one slice drawn, into the 3D image, outside a pass.
+bool slices_needed(const GpuImage& img);
+bool slices_make(VkCommandBuffer cb, GpuImage& img);
+void slices_copy(VkCommandBuffer cb, GpuImage& img, uint32_t level, uint32_t layer);
+void slices_free(GpuImage& img);
+inline uint32_t host_vertex_stride(uint32_t stride) {
+    const uint32_t a = vk_vertex_stride_align();
+    return (stride + a - 1) & ~(a - 1);
+}
 bool vk_fragment_interlock();
 bool vk_pipeline_libraries();  // VK_EXT_graphics_pipeline_library with fast linking, enabled (nvn_pipeline.cpp)
 bool vk_cache_control();       // pipelineCreationCacheControl: a create can fail instead of compiling

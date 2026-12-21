@@ -70,6 +70,8 @@ VkFormat g_sc_format = VK_FORMAT_B8G8R8A8_UNORM;
 VkColorSpaceKHR g_sc_color_space = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 VkSemaphore g_acquired = VK_NULL_HANDLE, g_rendered = VK_NULL_HANDLE;
 VkBool32 g_depth_clip_control = VK_FALSE;
+uint32_t g_vertex_stride_align = 1;  // the portability subset's minVertexInputBindingStrideAlignment
+VkBool32 g_view_2d_on_3d = VK_TRUE;  // the portability subset's imageView2DOn3DImage
 VkBool32 g_fragment_interlock = VK_FALSE;  // fragmentShaderPixelInterlock (vk_fragment_interlock)
 bool g_pipeline_libraries = false;         // vk_pipeline_libraries
 bool g_cache_control = false;              // vk_cache_control
@@ -387,6 +389,20 @@ bool init() {
     if (has_extension(dext, "VK_KHR_portability_subset")) {
         dexts.push_back("VK_KHR_portability_subset");
         *tail = &fport, tail = &fport.pNext;
+        // Its one property: the stride a vertex binding must be a multiple of. 1 on Apple GPUs; 4 on Intel and AMD
+        // Macs, where Metal refuses ACNH's 1- and 2-byte streams (R8_UINT, R8G8_UNORM beside the positions) and
+        // their pipelines failed: no 3D scene, only the UI. draw_inputs (nvn_written.cpp) pads those streams.
+        struct {  // VkPhysicalDevicePortabilitySubsetPropertiesKHR, without its header (beta extensions)
+            VkStructureType sType = VkStructureType(1000163001);
+            void* pNext = nullptr;
+            uint32_t minVertexInputBindingStrideAlignment = 1;
+        } pport;
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        p2.pNext = &pport;
+        p_vkGetPhysicalDeviceProperties2(g_physical, &p2);
+        const uint32_t a = pport.minVertexInputBindingStrideAlignment;
+        g_vertex_stride_align = a && (a & (a - 1)) == 0 ? a : 1;
+        log("nvn/vk: vertex binding strides: multiples of %u", g_vertex_stride_align);
     }
     // Reads past a uniform or storage binding: Maxwell returns 0, and the game's shaders do read past (constant reads
     // beyond a short block, banks indexed with computed values: nvn_sets.cpp, uniform_info). The uploads are no longer
@@ -491,7 +507,15 @@ bool init() {
     log("nvn/vk: depthClamp %u, depthBiasClamp %u, depthBounds %u, depth clip control %u (extension %u)",
         g_features.depthClamp, g_features.depthBiasClamp, g_features.depthBounds, g_depth_clip_control,
         has_extension(dext, "VK_EXT_depth_clip_control") ? 1u : 0u);
-    log("nvn/vk: portability: format reinterpretation %u, format swizzle %u", fport.fields[2], fport.fields[3]);
+    // fields: constantAlphaColorBlendFactors, events, imageViewFormatReinterpretation, imageViewFormatSwizzle,
+    // imageView2DOn3DImage, ... (VkPhysicalDevicePortabilitySubsetFeaturesKHR's order)
+    // MoltenVK 1.4.2 says yes on an Intel Iris Plus 645 (macOS 15) and then makes the views with no texture
+    // ("MVKImageViewPlane with a nil MTLTexture"): taken only from Apple GPUs (vendor 0x106b). NX_SLICES=1: the 2D
+    // arrays on any GPU; NX_SLICES=0: never.
+    if (has_extension(dext, "VK_KHR_portability_subset")) g_view_2d_on_3d = fport.fields[4] && dprops.vendorID == 0x106b;
+    if (const char* e = std::getenv("NX_SLICES")) g_view_2d_on_3d = e[0] == '0';
+    log("nvn/vk: portability: format reinterpretation %u, format swizzle %u, 2D views of 3D images %u", fport.fields[2],
+        fport.fields[3], g_view_2d_on_3d);
     log("nvn/vk: reads past a buffer binding: %s", g_robust2 ? "0 (robustBufferAccess2)"
                                                    : g_oob_not_zero ? "padded with zeros (driver without robustBufferAccess2)"
                                                                     : "robustBufferAccess");
@@ -816,6 +840,8 @@ VkInstance vk_instance() { return g_instance; }
 std::mutex& vk_queue_mutex() { return g_queue_mx; }
 uint32_t vk_queue_family() { return g_family; }
 bool vk_depth_clip_control() { return g_depth_clip_control; }
+uint32_t vk_vertex_stride_align() { return g_vertex_stride_align; }
+bool vk_view_2d_on_3d() { return g_view_2d_on_3d; }
 bool vk_fragment_interlock() { return g_fragment_interlock; }
 bool vk_object_motion() { return g_object_motion; }
 bool vk_pipeline_libraries() { return g_pipeline_libraries; }

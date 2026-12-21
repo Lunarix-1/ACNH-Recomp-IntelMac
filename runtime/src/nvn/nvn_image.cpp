@@ -425,4 +425,97 @@ void transition(VkCommandBuffer cb, GpuImage& img, VkImageLayout to) {
     img.layout = to;
 }
 
+// ---- 3D targets on GPUs without 2D views of 3D images (GpuImage::slices) ---------------------------------------------
+namespace {
+void slices_barrier(VkCommandBuffer cb, VkImage image, VkAccessFlags src, VkAccessFlags dst, VkImageLayout from,
+                    VkImageLayout to) {
+    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    b.srcAccessMask = src, b.dstAccessMask = dst, b.oldLayout = from, b.newLayout = to;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = image, b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+    p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0,
+                           nullptr, 1, &b);
+}
+}  // namespace
+
+bool slices_needed(const GpuImage& img) {
+    return img.view_type == VK_IMAGE_VIEW_TYPE_3D && img.aspect == VK_IMAGE_ASPECT_COLOR_BIT && !vk_view_2d_on_3d();
+}
+
+bool slices_make(VkCommandBuffer cb, GpuImage& img) {
+    if (img.slices) return true;
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    if (img.mutable_format) ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+    ci.imageType = VK_IMAGE_TYPE_2D;
+    ci.format = img.format;
+    ci.extent = {img.width, img.height, 1};
+    ci.mipLevels = img.levels;
+    ci.arrayLayers = std::max(1u, img.depth);
+    ci.samples = VK_SAMPLE_COUNT_1_BIT;
+    ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    if (!check(p_vkCreateImage(vk_device(), &ci, nullptr, &image), "vkCreateImage (3D target's slices)")) return false;
+    VkMemoryRequirements req{};
+    p_vkGetImageMemoryRequirements(vk_device(), image, &req);
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.allocationSize = req.size;
+    ai.memoryTypeIndex = memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    if (!check(p_vkAllocateMemory(vk_device(), &ai, nullptr, &memory), "vkAllocateMemory (3D target's slices)")) {
+        p_vkDestroyImage(vk_device(), image, nullptr);
+        return false;
+    }
+    p_vkBindImageMemory(vk_device(), image, memory, 0);
+    img.slices = image, img.slices_memory = memory;
+    // Stays GENERAL, as rendered images do. What the 3D image already holds (uploaded, or drawn before) is copied in,
+    // so a pass that loads its slice starts from it.
+    slices_barrier(cb, image, 0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+    if (img.layout != VK_IMAGE_LAYOUT_UNDEFINED) {
+        transition(cb, img, VK_IMAGE_LAYOUT_GENERAL);
+        std::vector<VkImageCopy> regions;
+        for (uint32_t l = 0; l < img.levels; l++) {
+            const uint32_t d = std::max(1u, img.depth >> l);
+            VkImageCopy r{};
+            r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, 1};
+            r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, d};  // a 3D image's depth is the array's layers
+            r.extent = {std::max(1u, img.width >> l), std::max(1u, img.height >> l), d};
+            regions.push_back(r);
+        }
+        p_vkCmdCopyImage(cb, img.image, VK_IMAGE_LAYOUT_GENERAL, image, VK_IMAGE_LAYOUT_GENERAL, uint32_t(regions.size()),
+                         regions.data());
+    }
+    slices_barrier(cb, image, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                   VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+    static int logs = 0;
+    if (logs++ < 8)
+        log("nvn/vk: 3D target %ux%ux%u (format %d) rendered through a 2D array (no 2D views of 3D images here)",
+            img.width, img.height, img.depth, int(img.format));
+    return true;
+}
+
+void slices_copy(VkCommandBuffer cb, GpuImage& img, uint32_t level, uint32_t layer) {
+    if (!img.slices) return;
+    level = std::min(level, img.levels - 1);
+    if (layer >= std::max(1u, img.depth >> level)) return;
+    slices_barrier(cb, img.slices, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                   VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+    transition(cb, img, VK_IMAGE_LAYOUT_GENERAL);
+    VkImageCopy r{};
+    r.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1};
+    r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1};
+    r.dstOffset = {0, 0, int32_t(layer)};
+    r.extent = {std::max(1u, img.width >> level), std::max(1u, img.height >> level), 1};
+    p_vkCmdCopyImage(cb, img.slices, VK_IMAGE_LAYOUT_GENERAL, img.image, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    slices_barrier(cb, img.image, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                   VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+}
+
+void slices_free(GpuImage& img) {
+    if (img.slices) p_vkDestroyImage(vk_device(), img.slices, nullptr);
+    if (img.slices_memory) p_vkFreeMemory(vk_device(), img.slices_memory, nullptr);
+    img.slices = VK_NULL_HANDLE, img.slices_memory = VK_NULL_HANDLE;
+}
+
 }  // namespace nx::nvn

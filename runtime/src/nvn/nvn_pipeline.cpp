@@ -641,7 +641,14 @@ VkPipeline compile(PipeBuild& b) {
     VkResult made = p_vkCreateGraphicsPipelines(vk_device(), b.cache, 1, &b.ci, nullptr, &p);
     note_pipeline_created(plat::monotonic_ns() - t0, t_worker);
     if (made != VK_SUCCESS) {
-        log("nvn/vk: pipeline for %s + %s failed: VkResult %d", b.vs_hash.c_str(), b.fs_hash.c_str(), int(made));
+        std::string layout;  // the vertex input: what a driver refuses most (MoltenVK on Intel and AMD: 4-byte strides)
+        for (const VkVertexInputBindingDescription& d : b.binds)
+            layout += " b" + std::to_string(d.binding) + "/" + std::to_string(d.stride);
+        for (const VkVertexInputAttributeDescription& a : b.attrs)
+            layout += " a" + std::to_string(a.location) + ":b" + std::to_string(a.binding) + "+" + std::to_string(a.offset) +
+                      "/f" + std::to_string(int(a.format));
+        log("nvn/vk: pipeline for %s + %s failed: VkResult %d; vertex input%s", b.vs_hash.c_str(), b.fs_hash.c_str(),
+            int(made), layout.c_str());
         p = VK_NULL_HANDLE;
     } else if (g_trace) {
         log("nvn/vk: pipeline: %s + %s", b.vs_hash.c_str(), b.fs_hash.c_str());
@@ -1486,7 +1493,9 @@ std::unique_ptr<PipeBuild> prepare_graphics_pipeline(const PipelineKey& key, con
     for (uint32_t s = 0; s < 15; s++)
         if (streams_used[s]) {
             const VertexStream& vs = key.streams[s];
-            binds.push_back({s, vs.stride, vs.divisor ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX});
+            // padded where the GPU wants it (MoltenVK on Intel: 4), as draw_inputs uploads that stream
+            binds.push_back({s, host_vertex_stride(vs.stride),
+                             vs.divisor ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX});
         }
     if (zero_used) binds.push_back({15, 0, VK_VERTEX_INPUT_RATE_INSTANCE});
     VkPipelineVertexInputStateCreateInfo& vi = B.vi;
@@ -1708,6 +1717,7 @@ VkImageView attachment_view(GpuImage& img, uint32_t level, uint32_t layer, VkFor
         ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
         ci.format = format;
         ci.subresourceRange = {img.aspect, level, 1, layer, 1};
+        if (img.slices) ci.image = img.slices;  // a 3D target without 2D views of 3D images: its slice's layer
         if (p_vkCreateImageView(vk_device(), &ci, nullptr, &v) != VK_SUCCESS) v = img.view;
     }
     return v;

@@ -243,6 +243,22 @@ bool draw_inputs(VkCommandBuffer cb, const ShaderInfo* vs, bool indexed, const C
         const uint8_t* p = r.address ? guest_bytes(r.address) : nullptr;
         uint64_t size = p ? std::min<uint64_t>(r.size, 64ull << 20) : 0;
         const uint64_t reach = std::max(size, std::min<uint64_t>(need[s], 64ull << 20));
+        // A stride the GPU refuses (MoltenVK on Intel and AMD Macs: multiples of 4; ACNH has 1- and 2-byte streams):
+        // copied from guest memory with each vertex padded to the stride the pipeline declares (host_vertex_stride),
+        // its attributes at the same offsets, the padding zero. As the 8-bit indices below, a dispatch writing such a
+        // stream is only logged.
+        const uint32_t stride = s < (*g_state).streams.size() ? (*g_state).streams[s].stride : 0;
+        const uint32_t padded_stride = host_vertex_stride(stride);
+        if (stride && padded_stride != stride) {
+            const uint64_t count = (reach + stride - 1) / stride;
+            in.vertex[s] = upload_alloc(std::max<uint64_t>(count * padded_stride, 16), 16);
+            std::memset(in.vertex[s].ptr, 0, std::max<uint64_t>(count * padded_stride, 16));
+            static int logs = 0;
+            if (p && written_overlaps(p, size) && logs++ < 16) log("nvn: a padded vertex stream written by a dispatch: stale");
+            for (uint64_t k = 0; p && k < count && k * stride < size; k++)
+                std::memcpy(in.vertex[s].ptr + k * padded_stride, p + k * stride, std::min<uint64_t>(stride, size - k * stride));
+            continue;
+        }
         if (p && reach == size && zero_copy_range(r.address, size, 4, in.vertex[s])) continue;  // in place (nvn_zero_copy.cpp)
         in.vertex[s] = read_upload(cb, p, size, std::max<uint64_t>((reach + 15) & ~15ull, 16), 16);
     }

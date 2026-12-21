@@ -230,6 +230,12 @@ void begin_rendering(VkCommandBuffer cb, const Targets& t) {
                 img->width, img->height, img->depth, t.views.layer[k], t.views.level[k]);
         uint32_t level = std::min<uint32_t>(t.views.level[k], img->levels - 1);
         formats[k] = view_format(*img, t.views.format[k]);
+        // A 3D target where the GPU has no 2D views of 3D images: drawn into a 2D array, copied at the pass end
+        // (nvn_image.cpp, slices_make). The replay thread's: it records commands outside the pass.
+        if (slices_needed(*img)) {
+            if (worker_bail("3D target without 2D views")) { (*g_pass_images)[k] = nullptr; continue; }
+            slices_make(cb, *img);
+        }
         colors[k].imageView = attachment_view(*img, level, t.views.layer[k], formats[k]);
         // NX_TRACE_CUBES=<first frame>: writes into cube images from that frame on. With 400 from the start, the log
         // ran out at the first 3D scene (frame ~171) and never reached a course load.
@@ -1578,6 +1584,9 @@ void pass_end_only(VkCommandBuffer cb, int reason) {
         p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT, dst, 0, 1, &mb, 0, nullptr, 0, nullptr);
         (*g_vertex_pending) |= narrow_pass_barrier();
     }
+    for (uint32_t k = 0; k < (*g_pass).color_count; k++)  // 3D targets drawn through a 2D array (slices_make)
+        if (GpuImage* img = (*g_pass).colors[k] ? (*g_pass_images)[k] : nullptr; img && img->slices)
+            slices_copy(cb, *img, (*g_pass).views.level[k], (*g_pass).views.layer[k]);
     (*g_pass_serial)++;
     for (uint32_t k = 0; k < 9; k++)  // this pass's targets only (the other slots may name freed images)
         if ((k < (*g_pass).color_count || (k == 8 && (*g_pass).depth)) && (*g_pass_images)[k])
