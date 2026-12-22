@@ -96,7 +96,9 @@ struct Run {
 static Run run_prep(const prep::Options& o, double cancel_at_shaders_after = -1) {
     Run r;
     CHECK(prep::start(o));
-    CHECK(!prep::start(o));  // one at a time
+    // One at a time. A preparation refused at once (a wrong folder, a missing tool) can end before this second start,
+    // which then begins again with the same options and the same end: only a run that did the work must refuse it.
+    const bool second_started = prep::start(o);
     auto shaders_since = std::chrono::steady_clock::time_point{};
     for (;;) {
         prep::Status st = prep::status();
@@ -119,6 +121,7 @@ static Run run_prep(const prep::Options& o, double cancel_at_shaders_after = -1)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     prep::wait();
+    if (r.last.rc == 0) CHECK(!second_started);  // a whole preparation (seconds): the second start came while it ran
     if (r.last.rc != 0) std::printf("  rc %d: %s\n", r.last.rc, r.last.error.c_str());
     return r;
 }
